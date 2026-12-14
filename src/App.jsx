@@ -25,23 +25,21 @@ const STORAGE_KEY = 'pendelwetter_config_v2';
 
 const DEFAULT_CONFIG = {
   startLocation: {
-    name: 'Asperg (71679)',
-    query: '71679 Asperg',
+    name: '71679 Asperg',
+    query: '71679',
     latitude: 48.9056,
     longitude: 9.1408,
   },
   destLocation: {
-    name: 'Weissach (71287)',
-    query: '71287 Weissach',
+    name: '71287 Weissach',
+    query: '71287',
     latitude: 48.8369,
     longitude: 8.9114,
   },
   outboundStart: '07:00',
   outboundEnd: '08:15',
-  outboundSwitchTime: '07:35',
   returnStart: '17:00',
   returnEnd: '18:30',
-  returnSwitchTime: '17:45',
   groundFrostEnabled: true,
 };
 
@@ -225,19 +223,19 @@ async function geocodeLocation(queryStr, fallbackLoc) {
   if (!res.ok) throw new Error('Geocoding fehlgeschlagen');
   const data = await res.json();
   if (!Array.isArray(data.results) || data.results.length === 0) {
-    return { ...fallbackLoc, name: cleaned, query: cleaned };
+    return { ...fallbackLoc, query: plzMatch ? plzMatch[1] : cleaned };
   }
 
   const deMatch =
     data.results.find((item) => item.country_code === 'DE') || data.results[0];
 
   const displayName = plzMatch
-    ? `${deMatch.name} (${plzMatch[1]})`
+    ? `${plzMatch[1]} ${deMatch.name}`
     : deMatch.name;
 
   return {
     name: displayName,
-    query: cleaned,
+    query: plzMatch ? plzMatch[1] : cleaned,
     latitude: deMatch.latitude,
     longitude: deMatch.longitude,
   };
@@ -393,11 +391,11 @@ function hasAnyDayAlert(dayData, config, bearingOutbound, bearingReturn) {
   if (!dayData?.start?.length) return false;
   const outStart = parseTimeToMinutes(config.outboundStart) ?? 420;
   const outEnd = parseTimeToMinutes(config.outboundEnd) ?? 495;
-  const outSwitch = parseTimeToMinutes(config.outboundSwitchTime) ?? outEnd;
+  const outSwitch = Math.round((outStart + outEnd) / 2);
 
   const retStart = parseTimeToMinutes(config.returnStart) ?? 1020;
   const retEnd = parseTimeToMinutes(config.returnEnd) ?? 1110;
-  const retSwitch = parseTimeToMinutes(config.returnSwitchTime) ?? retEnd;
+  const retSwitch = Math.round((retStart + retEnd) / 2);
 
   const outPts = getWindowPoints(
     dayData.start,
@@ -596,11 +594,11 @@ export default function App() {
 
   const outStartMin = parseTimeToMinutes(config.outboundStart) ?? 420;
   const outEndMin = parseTimeToMinutes(config.outboundEnd) ?? 495;
-  const outSwitchMin = parseTimeToMinutes(config.outboundSwitchTime) ?? outEndMin;
+  const outSwitchMin = Math.round((outStartMin + outEndMin) / 2);
 
   const retStartMin = parseTimeToMinutes(config.returnStart) ?? 1020;
   const retEndMin = parseTimeToMinutes(config.returnEnd) ?? 1110;
-  const retSwitchMin = parseTimeToMinutes(config.returnSwitchTime) ?? retEndMin;
+  const retSwitchMin = Math.round((retStartMin + retEndMin) / 2);
 
   const outboundPoints = useMemo(
     () =>
@@ -773,18 +771,14 @@ export default function App() {
     e.preventDefault();
     const oStart = parseTimeToMinutes(draft.outboundStart);
     const oEnd = parseTimeToMinutes(draft.outboundEnd);
-    const oSwitch = parseTimeToMinutes(draft.outboundSwitchTime);
     const rStart = parseTimeToMinutes(draft.returnStart);
     const rEnd = parseTimeToMinutes(draft.returnEnd);
-    const rSwitch = parseTimeToMinutes(draft.returnSwitchTime);
 
     if (
       oStart === null ||
       oEnd === null ||
-      oSwitch === null ||
       rStart === null ||
-      rEnd === null ||
-      rSwitch === null
+      rEnd === null
     ) {
       setFormError('Bitte alle Uhrzeiten im Format HH:MM (00:00–23:59) gültig eintragen.');
       return;
@@ -795,22 +789,16 @@ export default function App() {
       return;
     }
 
-    if (oSwitch < oStart || oSwitch > oEnd) {
-      setFormError(
-        'Der Ortswechsel auf den Zielort bei der Hinfahrt muss innerhalb der Hinfahrtzeit liegen.'
-      );
-      return;
-    }
-
     if (rEnd <= rStart) {
       setFormError('Bei der Rückfahrt muss die Ankunftszeit nach der Abfahrtszeit liegen.');
       return;
     }
 
-    if (rSwitch < rStart || rSwitch > rEnd) {
-      setFormError(
-        'Der Ortswechsel auf den Startort bei der Rückfahrt muss innerhalb der Rückfahrtzeit liegen.'
-      );
+    const startPlz = /^\d{5}$/.exec(draft.startLocation.query.trim())?.[0];
+    const destPlz = /^\d{5}$/.exec(draft.destLocation.query.trim())?.[0];
+
+    if (!startPlz || !destPlz) {
+      setFormError('Bitte für Start und Ziel jeweils eine gültige 5-stellige Postleitzahl eingeben.');
       return;
     }
 
@@ -818,20 +806,16 @@ export default function App() {
       ...draft,
       startLocation: {
         ...draft.startLocation,
-        query: draft.startLocation.query.trim() || DEFAULT_CONFIG.startLocation.query,
-        name: draft.startLocation.query.trim() || DEFAULT_CONFIG.startLocation.name,
+        query: startPlz,
       },
       destLocation: {
         ...draft.destLocation,
-        query: draft.destLocation.query.trim() || DEFAULT_CONFIG.destLocation.query,
-        name: draft.destLocation.query.trim() || DEFAULT_CONFIG.destLocation.name,
+        query: destPlz,
       },
       outboundStart: formatMinutesToTime(oStart),
       outboundEnd: formatMinutesToTime(oEnd),
-      outboundSwitchTime: formatMinutesToTime(oSwitch),
       returnStart: formatMinutesToTime(rStart),
       returnEnd: formatMinutesToTime(rEnd),
-      returnSwitchTime: formatMinutesToTime(rSwitch),
       groundFrostEnabled: Boolean(draft.groundFrostEnabled),
     };
 
@@ -1033,7 +1017,7 @@ export default function App() {
                 Hinfahrt ({config.outboundStart}–{config.outboundEnd})
               </span>
               <span className="text-[11px] text-sky-700">
-                Zielort ab {config.outboundSwitchTime}
+                Zielort ab {formatMinutesToTime(outSwitchMin)}
               </span>
             </div>
             <div className="flex items-center justify-between text-xs text-slate-700">
@@ -1073,7 +1057,7 @@ export default function App() {
                 Rückfahrt ({config.returnStart}–{config.returnEnd})
               </span>
               <span className="text-[11px] text-indigo-700">
-                Startort ab {config.returnSwitchTime}
+                Startort ab {formatMinutesToTime(retSwitchMin)}
               </span>
             </div>
             <div className="flex items-center justify-between text-xs text-slate-700">
@@ -1301,15 +1285,21 @@ export default function App() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">
-                    Startort (PLZ / Ort)
+                    Startort (PLZ)
                   </label>
                   <input
                     type="text"
+                    inputMode="numeric"
+                    maxLength={5}
+                    placeholder="z. B. 71679"
                     value={draft.startLocation.query}
                     onChange={(e) =>
                       setDraft((d) => ({
                         ...d,
-                        startLocation: { ...d.startLocation, query: e.target.value },
+                        startLocation: {
+                          ...d.startLocation,
+                          query: e.target.value.replace(/\D/g, '').slice(0, 5),
+                        },
                       }))
                     }
                     className="w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-900"
@@ -1317,15 +1307,21 @@ export default function App() {
                 </div>
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">
-                    Zielort (PLZ / Ort)
+                    Zielort (PLZ)
                   </label>
                   <input
                     type="text"
+                    inputMode="numeric"
+                    maxLength={5}
+                    placeholder="z. B. 71287"
                     value={draft.destLocation.query}
                     onChange={(e) =>
                       setDraft((d) => ({
                         ...d,
-                        destLocation: { ...d.destLocation, query: e.target.value },
+                        destLocation: {
+                          ...d.destLocation,
+                          query: e.target.value.replace(/\D/g, '').slice(0, 5),
+                        },
                       }))
                     }
                     className="w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-900"
@@ -1335,7 +1331,7 @@ export default function App() {
 
               <div className="space-y-2.5 bg-sky-50/70 border border-sky-200 rounded-xl p-3">
                 <div className="font-bold text-sky-900">Hinfahrt (Start → Ziel)</div>
-                <div className="grid grid-cols-3 gap-2.5">
+                <div className="grid grid-cols-2 gap-2.5">
                   <div>
                     <label className="block text-[11px] font-medium text-slate-600 mb-1">
                       Abfahrt
@@ -1362,25 +1358,12 @@ export default function App() {
                       className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5"
                     />
                   </div>
-                  <div>
-                    <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                      Zielort ab
-                    </label>
-                    <input
-                      type="time"
-                      value={draft.outboundSwitchTime}
-                      onChange={(e) =>
-                        setDraft((d) => ({ ...d, outboundSwitchTime: e.target.value }))
-                      }
-                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5"
-                    />
-                  </div>
                 </div>
               </div>
 
               <div className="space-y-2.5 bg-indigo-50/70 border border-indigo-200 rounded-xl p-3">
                 <div className="font-bold text-indigo-900">Rückfahrt (Ziel → Start)</div>
-                <div className="grid grid-cols-3 gap-2.5">
+                <div className="grid grid-cols-2 gap-2.5">
                   <div>
                     <label className="block text-[11px] font-medium text-slate-600 mb-1">
                       Abfahrt
@@ -1403,19 +1386,6 @@ export default function App() {
                       value={draft.returnEnd}
                       onChange={(e) =>
                         setDraft((d) => ({ ...d, returnEnd: e.target.value }))
-                      }
-                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                      Startort ab
-                    </label>
-                    <input
-                      type="time"
-                      value={draft.returnSwitchTime}
-                      onChange={(e) =>
-                        setDraft((d) => ({ ...d, returnSwitchTime: e.target.value }))
                       }
                       className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5"
                     />
