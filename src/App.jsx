@@ -212,30 +212,34 @@ function buildFallbackForecast(config) {
 async function geocodeLocation(queryStr, fallbackLoc) {
   const cleaned = (queryStr || '').trim();
   if (!cleaned) return fallbackLoc;
-  const plzMatch = /\b(\d{5})\b/.exec(cleaned);
-  const searchTerm = plzMatch ? plzMatch[1] : cleaned;
+  const plzMatch = /^\d{5}$/.exec(cleaned);
+  if (!plzMatch) return fallbackLoc;
+  const plz = plzMatch[0];
 
   const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(
-    searchTerm
-  )}&count=5&language=de&format=json`;
+    plz
+  )}&count=10&language=de&countryCode=DE&format=json`;
 
   const res = await fetch(url);
   if (!res.ok) throw new Error('Geocoding fehlgeschlagen');
   const data = await res.json();
   if (!Array.isArray(data.results) || data.results.length === 0) {
-    return { ...fallbackLoc, query: plzMatch ? plzMatch[1] : cleaned };
+    return fallbackLoc;
+  }
+
+  const deResults = data.results.filter((item) => item.country_code === 'DE');
+  if (deResults.length === 0) {
+    return fallbackLoc;
   }
 
   const deMatch =
-    data.results.find((item) => item.country_code === 'DE') || data.results[0];
-
-  const displayName = plzMatch
-    ? `${plzMatch[1]} ${deMatch.name}`
-    : deMatch.name;
+    deResults.find(
+      (item) => Array.isArray(item.postcodes) && item.postcodes.includes(plz)
+    ) || deResults[0];
 
   return {
-    name: displayName,
-    query: plzMatch ? plzMatch[1] : cleaned,
+    name: `${plz} ${deMatch.name}`,
+    query: plz,
     latitude: deMatch.latitude,
     longitude: deMatch.longitude,
   };
@@ -651,10 +655,7 @@ export default function App() {
       const m = h * 60;
       const inOut = m >= outStartMin && m <= outEndMin;
       const inRet = m >= retStartMin && m <= retEndMin;
-      let activeLoc = 'start';
-      if (inOut && m >= outSwitchMin) activeLoc = 'dest';
-      else if (inRet && m < retSwitchMin) activeLoc = 'dest';
-      else if (inRet && m >= retSwitchMin) activeLoc = 'start';
+      const activeLoc = m >= outSwitchMin && m < retSwitchMin ? 'dest' : 'start';
 
       const base =
         activeLoc === 'dest' ? destArr[h] || startArr[h] : startArr[h] || destArr[h];
@@ -798,7 +799,7 @@ export default function App() {
     const destPlz = /^\d{5}$/.exec(draft.destLocation.query.trim())?.[0];
 
     if (!startPlz || !destPlz) {
-      setFormError('Bitte für Start und Ziel jeweils eine gültige 5-stellige Postleitzahl eingeben.');
+      setFormError('Bitte für Start und Ziel jeweils eine gültige deutsche 5-stellige Postleitzahl eingeben.');
       return;
     }
 
