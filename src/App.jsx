@@ -996,7 +996,7 @@ export default function App() {
               <Bike className="w-5 h-5" />
             </div>
             <div>
-              <h1 className="text-lg font-bold tracking-tight text-slate-900">
+              <h1 className="text-lg font-bold tracking-tight text-black" style={{ color: '#000000' }}>
                 PendelWetter
               </h1>
               <p className="text-xs text-slate-600 flex items-center gap-1.5">
@@ -1199,7 +1199,7 @@ export default function App() {
         <section className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
           <div className="space-y-2">
             <div>
-              <h2 className="text-sm font-bold text-slate-900">
+              <h2 className="text-sm font-bold text-black" style={{ color: '#000000' }}>
                 24-Stunden-Verlauf
               </h2>
               <p className="text-[11px] text-slate-500">
