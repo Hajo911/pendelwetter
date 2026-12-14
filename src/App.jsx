@@ -11,7 +11,6 @@ import {
   Wind,
   Droplets,
   Thermometer,
-  Calendar,
   Settings,
   RefreshCw,
   RotateCcw,
@@ -1036,7 +1035,7 @@ export default function App() {
           </div>
         )}
 
-        {/* Tagesauswahl mit Warnsymbol links neben dem Kalendersymbol */}
+        {/* Tagesauswahl */}
         <section className="grid grid-cols-3 gap-2.5">
           {dayButtons.map((btn) => {
             const selected = dayOffset === btn.offset;
@@ -1061,20 +1060,13 @@ export default function App() {
                     {btn.dateLabel}
                   </div>
                 </div>
-                <div className="flex items-center gap-1 shrink-0">
-                  {btn.hasAlert && (
-                    <AlertTriangle
-                      className={`w-4 h-4 ${
-                        selected ? 'text-amber-200' : 'text-rose-600'
-                      }`}
-                    />
-                  )}
-                  <Calendar
-                    className={`w-4 h-4 ${
-                      selected ? 'text-white' : 'text-slate-400'
+                {btn.hasAlert && (
+                  <AlertTriangle
+                    className={`w-4 h-4 shrink-0 ${
+                      selected ? 'text-amber-200' : 'text-rose-600'
                     }`}
                   />
-                </div>
+                )}
               </button>
             );
           })}
