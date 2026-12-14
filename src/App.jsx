@@ -989,17 +989,20 @@ export default function App() {
       <div className="max-w-3xl mx-auto px-4 pt-4 space-y-4">
         {/* Kopfzeile */}
         <header className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3.5">
             <img
               src="/512x512_Logo_PendelWetter.png"
               alt="PendelWetter Logo"
-              className="w-10 h-10 rounded-xl object-cover shrink-0"
+              className="w-12 h-12 rounded-xl object-cover shrink-0 self-center"
             />
-            <div>
-              <h1 className="text-lg font-bold tracking-tight text-black" style={{ color: '#000000' }}>
+            <div className="flex flex-col justify-center">
+              <h1
+                className="text-lg font-bold tracking-tight leading-none text-black"
+                style={{ color: '#000000' }}
+              >
                 PendelWetter
               </h1>
-              <p className="text-xs text-slate-600 flex items-center gap-1.5">
+              <p className="text-xs text-slate-600 flex items-center gap-1.5 mt-1 leading-tight">
                 <span>{config.startLocation.name || forecast.startName}</span>
                 <Navigation className="w-3 h-3 text-slate-400 inline" />
                 <span>{config.destLocation.name || forecast.destName}</span>
