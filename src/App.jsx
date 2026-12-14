@@ -216,33 +216,68 @@ async function geocodeLocation(queryStr, fallbackLoc) {
   if (!plzMatch) return fallbackLoc;
   const plz = plzMatch[0];
 
-  const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(
-    plz
-  )}&count=10&language=de&countryCode=DE&format=json`;
-
-  const res = await fetch(url);
-  if (!res.ok) throw new Error('Geocoding fehlgeschlagen');
-  const data = await res.json();
-  if (!Array.isArray(data.results) || data.results.length === 0) {
-    return fallbackLoc;
+  try {
+    const zipRes = await fetch(`https://api.zippopotam.us/de/${encodeURIComponent(plz)}`);
+    if (zipRes.ok) {
+      const zipData = await zipRes.json();
+      if (
+        zipData['country abbreviation'] === 'DE' &&
+        Array.isArray(zipData.places) &&
+        zipData.places.length > 0
+      ) {
+        const place = zipData.places[0];
+        const lat = parseFloat(place.latitude);
+        const lon = parseFloat(place.longitude);
+        const cityName = (place['place name'] || '').trim();
+        if (cityName && Number.isFinite(lat) && Number.isFinite(lon)) {
+          return {
+            name: `${plz} ${cityName}`,
+            query: plz,
+            latitude: lat,
+            longitude: lon,
+          };
+        }
+      }
+    }
+  } catch {
+    // Fallback auf Nominatim Deutschland
   }
 
-  const deResults = data.results.filter((item) => item.country_code === 'DE');
-  if (deResults.length === 0) {
-    return fallbackLoc;
+  try {
+    const nomUrl = `https://nominatim.openstreetmap.org/search?postalcode=${encodeURIComponent(
+      plz
+    )}&countrycodes=de&format=json&addressdetails=1&limit=1`;
+    const nomRes = await fetch(nomUrl, {
+      headers: { Accept: 'application/json' },
+    });
+    if (nomRes.ok) {
+      const nomData = await nomRes.json();
+      if (Array.isArray(nomData) && nomData.length > 0) {
+        const item = nomData[0];
+        const addr = item.address || {};
+        const cityName =
+          addr.city ||
+          addr.town ||
+          addr.village ||
+          addr.municipality ||
+          (item.display_name || '').split(',')[0].trim();
+        const lat = parseFloat(item.lat);
+        const lon = parseFloat(item.lon);
+        if (cityName && Number.isFinite(lat) && Number.isFinite(lon)) {
+          return {
+            name: `${plz} ${cityName}`,
+            query: plz,
+            latitude: lat,
+            longitude: lon,
+          };
+        }
+      }
+    }
+  } catch {
+    // Keine ausländischen Treffer zulassen
   }
 
-  const deMatch =
-    deResults.find(
-      (item) => Array.isArray(item.postcodes) && item.postcodes.includes(plz)
-    ) || deResults[0];
-
-  return {
-    name: `${plz} ${deMatch.name}`,
-    query: plz,
-    latitude: deMatch.latitude,
-    longitude: deMatch.longitude,
-  };
+  return fallbackLoc;
 }
 
 async function fetchLocationHourly(loc, pastDays = 1, forecastDays = 4) {
@@ -1115,10 +1150,10 @@ export default function App() {
           <div className="space-y-2">
             <div>
               <h2 className="text-sm font-bold text-slate-900">
-                24-Stunden-Verlauf (00:00 – 24:00 Uhr)
+                24-Stunden-Verlauf
               </h2>
               <p className="text-[11px] text-slate-500">
-                Links (blau): Regenwahrsch. 0–100% / 5.0 mm/h / 50 km/h · Rechts: Temp {tempBounds.minT} bis {tempBounds.maxT} °C
+                Links (blau): Regenwahrsch. 0–100% / 5.0 mm/h / 40 km/h · Rechts: Temp {tempBounds.minT} bis {tempBounds.maxT} °C
               </p>
             </div>
 
@@ -1191,7 +1226,7 @@ export default function App() {
               </svg>
 
               {chartSeries.map((pt) => {
-                const windPct = Math.min(100, Math.max(0, (pt.windSpeed / 50) * 100));
+                const windPct = Math.min(100, Math.max(0, (pt.windSpeed / 40) * 100));
                 const rainPct = Math.min(100, Math.max(0, (pt.precip / 5) * 100));
                 const legBgClass =
                   pt.commuteLeg === 'outbound'
@@ -1303,7 +1338,7 @@ export default function App() {
             <form onSubmit={handleSaveSettings} className="space-y-4 text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
+                  <label className="block font-semibold text-slate-700 mb-1 text-center">
                     Startort (PLZ)
                   </label>
                   <input
@@ -1321,11 +1356,11 @@ export default function App() {
                         },
                       }))
                     }
-                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-900"
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-center text-slate-900"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
+                  <label className="block font-semibold text-slate-700 mb-1 text-center">
                     Zielort (PLZ)
                   </label>
                   <input
@@ -1343,7 +1378,7 @@ export default function App() {
                         },
                       }))
                     }
-                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-900"
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-center text-slate-900"
                   />
                 </div>
               </div>
@@ -1352,7 +1387,7 @@ export default function App() {
                 <div className="font-bold text-sky-900">Hinfahrt (Start → Ziel)</div>
                 <div className="grid grid-cols-2 gap-2.5">
                   <div>
-                    <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    <label className="block text-[11px] font-medium text-slate-600 mb-1 text-center">
                       Abfahrt
                     </label>
                     <input
@@ -1361,11 +1396,11 @@ export default function App() {
                       onChange={(e) =>
                         setDraft((d) => ({ ...d, outboundStart: e.target.value }))
                       }
-                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5"
+                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-center"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    <label className="block text-[11px] font-medium text-slate-600 mb-1 text-center">
                       Ankunft
                     </label>
                     <input
@@ -1374,7 +1409,7 @@ export default function App() {
                       onChange={(e) =>
                         setDraft((d) => ({ ...d, outboundEnd: e.target.value }))
                       }
-                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5"
+                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-center"
                     />
                   </div>
                 </div>
@@ -1384,7 +1419,7 @@ export default function App() {
                 <div className="font-bold text-indigo-900">Rückfahrt (Ziel → Start)</div>
                 <div className="grid grid-cols-2 gap-2.5">
                   <div>
-                    <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    <label className="block text-[11px] font-medium text-slate-600 mb-1 text-center">
                       Abfahrt
                     </label>
                     <input
@@ -1393,11 +1428,11 @@ export default function App() {
                       onChange={(e) =>
                         setDraft((d) => ({ ...d, returnStart: e.target.value }))
                       }
-                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5"
+                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-center"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    <label className="block text-[11px] font-medium text-slate-600 mb-1 text-center">
                       Ankunft
                     </label>
                     <input
@@ -1406,7 +1441,7 @@ export default function App() {
                       onChange={(e) =>
                         setDraft((d) => ({ ...d, returnEnd: e.target.value }))
                       }
-                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5"
+                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-center"
                     />
                   </div>
                 </div>
