@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
-  Bike,
   Sun,
   CloudSun,
   Cloud,
@@ -991,9 +990,11 @@ export default function App() {
         {/* Kopfzeile */}
         <header className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-sky-600 text-white flex items-center justify-center shrink-0">
-              <Bike className="w-5 h-5" />
-            </div>
+            <img
+              src="/512x512_Logo_PendelWetter.png"
+              alt="PendelWetter Logo"
+              className="w-10 h-10 rounded-xl object-cover shrink-0"
+            />
             <div>
               <h1 className="text-lg font-bold tracking-tight text-black" style={{ color: '#000000' }}>
                 PendelWetter
