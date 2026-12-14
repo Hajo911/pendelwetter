@@ -40,6 +40,9 @@ const DEFAULT_CONFIG = {
   outboundEnd: '08:30',
   returnStart: '16:30',
   returnEnd: '19:30',
+  coldThreshold: 3,
+  windThreshold: 25,
+  rainThreshold: 0.2,
   groundFrostEnabled: true,
 };
 
@@ -346,7 +349,24 @@ function getWindowPoints(daySeriesPrimary, daySeriesSecondary, startMin, endMin,
   return points;
 }
 
-function evaluateWindowMetrics(points, travelBearingDeg, groundFrostEnabled) {
+function evaluateWindowMetrics(points, travelBearingDeg, thresholds) {
+  const coldThreshold =
+    typeof thresholds?.coldThreshold === 'number'
+      ? thresholds.coldThreshold
+      : DEFAULT_CONFIG.coldThreshold;
+  const windThreshold =
+    typeof thresholds?.windThreshold === 'number'
+      ? thresholds.windThreshold
+      : DEFAULT_CONFIG.windThreshold;
+  const rainThreshold =
+    typeof thresholds?.rainThreshold === 'number'
+      ? thresholds.rainThreshold
+      : DEFAULT_CONFIG.rainThreshold;
+  const groundFrostEnabled =
+    typeof thresholds?.groundFrostEnabled === 'boolean'
+      ? thresholds.groundFrostEnabled
+      : DEFAULT_CONFIG.groundFrostEnabled;
+
   if (!points || points.length === 0) {
     return {
       minTemp: null,
@@ -420,9 +440,9 @@ function evaluateWindowMetrics(points, travelBearingDeg, groundFrostEnabled) {
     relWind,
     totalPrecip: Number(totalPrecip.toFixed(1)),
     frostRisk,
-    coldAlert: Number.isFinite(minTemp) && minTemp < 3,
-    windAlert: Number.isFinite(maxWind) && maxWind >= 25,
-    rainAlert: totalPrecip >= 0.2,
+    coldAlert: Number.isFinite(minTemp) && minTemp < coldThreshold,
+    windAlert: Number.isFinite(maxWind) && maxWind >= windThreshold,
+    rainAlert: totalPrecip >= rainThreshold,
   };
 }
 
@@ -451,8 +471,8 @@ function hasAnyDayAlert(dayData, config, bearingOutbound, bearingReturn) {
     retSwitch
   );
 
-  const outM = evaluateWindowMetrics(outPts, bearingOutbound, config.groundFrostEnabled);
-  const retM = evaluateWindowMetrics(retPts, bearingReturn, config.groundFrostEnabled);
+  const outM = evaluateWindowMetrics(outPts, bearingOutbound, config);
+  const retM = evaluateWindowMetrics(retPts, bearingReturn, config);
 
   return (
     outM.coldAlert ||
@@ -483,6 +503,18 @@ export default function App() {
             ...DEFAULT_CONFIG.destLocation,
             ...(parsed.destLocation || {}),
           },
+          coldThreshold:
+            typeof parsed.coldThreshold === 'number' && Number.isFinite(parsed.coldThreshold)
+              ? parsed.coldThreshold
+              : DEFAULT_CONFIG.coldThreshold,
+          windThreshold:
+            typeof parsed.windThreshold === 'number' && Number.isFinite(parsed.windThreshold)
+              ? parsed.windThreshold
+              : DEFAULT_CONFIG.windThreshold,
+          rainThreshold:
+            typeof parsed.rainThreshold === 'number' && Number.isFinite(parsed.rainThreshold)
+              ? parsed.rainThreshold
+              : DEFAULT_CONFIG.rainThreshold,
           groundFrostEnabled:
             typeof parsed.groundFrostEnabled === 'boolean'
               ? parsed.groundFrostEnabled
@@ -674,9 +706,9 @@ export default function App() {
       evaluateWindowMetrics(
         outboundPoints,
         bearingOutbound,
-        config.groundFrostEnabled
+        config
       ),
-    [outboundPoints, bearingOutbound, config.groundFrostEnabled]
+    [outboundPoints, bearingOutbound, config]
   );
 
   const returnMetrics = useMemo(
@@ -684,9 +716,9 @@ export default function App() {
       evaluateWindowMetrics(
         returnPoints,
         bearingReturn,
-        config.groundFrostEnabled
+        config
       ),
-    [returnPoints, bearingReturn, config.groundFrostEnabled]
+    [returnPoints, bearingReturn, config]
   );
 
   const chartSeries = useMemo(() => {
@@ -844,6 +876,21 @@ export default function App() {
       return;
     }
 
+    const parsedCold = Number(String(draft.coldThreshold).replace(',', '.'));
+    const parsedWind = Number(String(draft.windThreshold).replace(',', '.'));
+    const parsedRain = Number(String(draft.rainThreshold).replace(',', '.'));
+
+    if (
+      !Number.isFinite(parsedCold) ||
+      !Number.isFinite(parsedWind) ||
+      parsedWind < 0 ||
+      !Number.isFinite(parsedRain) ||
+      parsedRain < 0
+    ) {
+      setFormError('Bitte gültige Zahlenwerte für die Warnschwellen (Kälte, Wind, Regen) eingeben.');
+      return;
+    }
+
     const isSameStart = startPlz === config.startLocation.query;
     const isSameDest = destPlz === config.destLocation.query;
     const nextStartName = isSameStart ? draft.startLocation.name : startPlz;
@@ -865,6 +912,9 @@ export default function App() {
       outboundEnd: formatMinutesToTime(oEnd),
       returnStart: formatMinutesToTime(rStart),
       returnEnd: formatMinutesToTime(rEnd),
+      coldThreshold: parsedCold,
+      windThreshold: parsedWind,
+      rainThreshold: parsedRain,
       groundFrostEnabled: Boolean(draft.groundFrostEnabled),
     };
 
@@ -881,7 +931,7 @@ export default function App() {
   const alertCards = [
     {
       id: 'cold',
-      title: 'Kälte (< 3 °C)',
+      title: `Kälte (< ${config.coldThreshold} °C)`,
       active: outboundMetrics.coldAlert || returnMetrics.coldAlert,
       detail:
         outboundMetrics.coldAlert || returnMetrics.coldAlert
@@ -905,7 +955,7 @@ export default function App() {
     },
     {
       id: 'wind',
-      title: 'Wind (≥ 25 km/h)',
+      title: `Wind (≥ ${config.windThreshold} km/h)`,
       active: outboundMetrics.windAlert || returnMetrics.windAlert,
       detail:
         outboundMetrics.windAlert || returnMetrics.windAlert
@@ -921,7 +971,7 @@ export default function App() {
     },
     {
       id: 'rain',
-      title: 'Regen',
+      title: `Regen (≥ ${config.rainThreshold} mm)`,
       active: outboundMetrics.rainAlert || returnMetrics.rainAlert,
       detail:
         outboundMetrics.rainAlert || returnMetrics.rainAlert
@@ -1396,7 +1446,7 @@ export default function App() {
                       onChange={(e) =>
                         setDraft((d) => ({ ...d, outboundStart: e.target.value }))
                       }
-                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-center"
+                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-center inline-flex justify-center appearance-none"
                     />
                   </div>
                   <div>
@@ -1409,7 +1459,7 @@ export default function App() {
                       onChange={(e) =>
                         setDraft((d) => ({ ...d, outboundEnd: e.target.value }))
                       }
-                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-center"
+                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-center inline-flex justify-center appearance-none"
                     />
                   </div>
                 </div>
@@ -1428,7 +1478,7 @@ export default function App() {
                       onChange={(e) =>
                         setDraft((d) => ({ ...d, returnStart: e.target.value }))
                       }
-                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-center"
+                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-center inline-flex justify-center appearance-none"
                     />
                   </div>
                   <div>
@@ -1441,7 +1491,58 @@ export default function App() {
                       onChange={(e) =>
                         setDraft((d) => ({ ...d, returnEnd: e.target.value }))
                       }
-                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-center"
+                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-center inline-flex justify-center appearance-none"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Warnschwellen für Kälte, Wind und Regen */}
+              <div className="space-y-2.5 bg-slate-50 border border-slate-200 rounded-xl p-3">
+                <div className="font-bold text-slate-800">Warnschwellen</div>
+                <div className="grid grid-cols-3 gap-2.5">
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-600 mb-1 text-center">
+                      Kälte unter (°C)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      value={draft.coldThreshold}
+                      onChange={(e) =>
+                        setDraft((d) => ({ ...d, coldThreshold: e.target.value }))
+                      }
+                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-center text-slate-900"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-600 mb-1 text-center">
+                      Wind ab (km/h)
+                    </label>
+                    <input
+                      type="number"
+                      step="1"
+                      min="0"
+                      value={draft.windThreshold}
+                      onChange={(e) =>
+                        setDraft((d) => ({ ...d, windThreshold: e.target.value }))
+                      }
+                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-center text-slate-900"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-600 mb-1 text-center">
+                      Regen ab (mm)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.1"
+                      min="0"
+                      value={draft.rainThreshold}
+                      onChange={(e) =>
+                        setDraft((d) => ({ ...d, rainThreshold: e.target.value }))
+                      }
+                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-center text-slate-900"
                     />
                   </div>
                 </div>
