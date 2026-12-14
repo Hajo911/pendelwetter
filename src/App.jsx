@@ -36,10 +36,10 @@ const DEFAULT_CONFIG = {
     latitude: 48.8369,
     longitude: 8.9114,
   },
-  outboundStart: '07:00',
-  outboundEnd: '08:15',
-  returnStart: '17:00',
-  returnEnd: '18:30',
+  outboundStart: '06:30',
+  outboundEnd: '08:30',
+  returnStart: '16:30',
+  returnEnd: '19:30',
   groundFrostEnabled: true,
 };
 
@@ -527,11 +527,17 @@ export default function App() {
         }));
       } catch {
         setErrorMsg('Live-Daten aktuell nicht erreichbar – Offline-Werte aktiv.');
-        setForecast((prev) =>
-          prev?.days && Object.keys(prev.days).length > 0
-            ? prev
-            : buildFallbackForecast(targetConfig)
-        );
+        setForecast((prev) => {
+          const base =
+            prev?.days && Object.keys(prev.days).length > 0
+              ? prev
+              : buildFallbackForecast(targetConfig);
+          return {
+            ...base,
+            startName: targetConfig.startLocation.name,
+            destName: targetConfig.destLocation.name,
+          };
+        });
       } finally {
         setLoading(false);
       }
@@ -803,15 +809,22 @@ export default function App() {
       return;
     }
 
+    const isSameStart = startPlz === config.startLocation.query;
+    const isSameDest = destPlz === config.destLocation.query;
+    const nextStartName = isSameStart ? draft.startLocation.name : startPlz;
+    const nextDestName = isSameDest ? draft.destLocation.name : destPlz;
+
     const updated = {
       ...draft,
       startLocation: {
         ...draft.startLocation,
         query: startPlz,
+        name: nextStartName,
       },
       destLocation: {
         ...draft.destLocation,
         query: destPlz,
+        name: nextDestName,
       },
       outboundStart: formatMinutesToTime(oStart),
       outboundEnd: formatMinutesToTime(oEnd),
@@ -821,6 +834,11 @@ export default function App() {
     };
 
     setConfig(updated);
+    setForecast((prev) => ({
+      ...prev,
+      startName: nextStartName,
+      destName: nextDestName,
+    }));
     setSettingsOpen(false);
     loadWeather(updated, true);
   };
@@ -897,9 +915,9 @@ export default function App() {
                 PendelWetter
               </h1>
               <p className="text-xs text-slate-600 flex items-center gap-1.5">
-                <span>{forecast.startName || config.startLocation.name}</span>
+                <span>{config.startLocation.name || forecast.startName}</span>
                 <Navigation className="w-3 h-3 text-slate-400 inline" />
-                <span>{forecast.destName || config.destLocation.name}</span>
+                <span>{config.destLocation.name || forecast.destName}</span>
               </p>
             </div>
           </div>
